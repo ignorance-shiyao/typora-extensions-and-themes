@@ -5,6 +5,8 @@
 //   type: bar | line | pie
 //   title: Optional title
 //   label, value[, value2 …]
+//
+// type is case-insensitive.
 //   ```
 
 const PALETTE = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7"];
@@ -26,6 +28,7 @@ function parse(source) {
     rows.push({ label: cells[0], values });
   }
   if (!rows.length) throw new Error("No data rows.");
+  options.type = options.type.toLowerCase();
   options.series = options.series ? options.series.split(/\s*,\s*/) : [];
   return { options, rows };
 }
@@ -33,7 +36,9 @@ function parse(source) {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 function axisChart({ options, rows }, theme) {
-  const W = 640, H = 360, L = 48, R = 16, T = options.title ? 40 : 16, B = 40;
+  // A legend row sits between the title and the plot, so it never covers data.
+  const W = 640, H = 360, L = 48, R = 16, B = 40;
+  const T = (options.title ? 40 : 16) + (options.series.length ? 20 : 0);
   const series = Math.max(...rows.map((r) => r.values.length));
   const max = Math.max(0, ...rows.flatMap((r) => r.values));
   const min = Math.min(0, ...rows.flatMap((r) => r.values));
@@ -65,12 +70,7 @@ function axisChart({ options, rows }, theme) {
       });
     }
   }
-  if (options.series.length) {
-    options.series.forEach((name, s) => {
-      out += `<rect x="${W - R - 110}" y="${T + s * 16}" width="10" height="10" fill="${PALETTE[s % PALETTE.length]}"/>`;
-      out += `<text x="${W - R - 95}" y="${T + s * 16 + 9}" font-size="11" fill="${fg}">${esc(name)}</text>`;
-    });
-  }
+  out += legend(options.series, L, T - 20, fg);
   return frame(W, H, options.title, theme, out);
 }
 
@@ -91,6 +91,16 @@ function pieChart({ options, rows }, theme) {
     out += `<text x="328" y="${71 + i * 20}" font-size="12" fill="${theme.foreground}">${esc(row.label)} (${Math.round((value / total) * 100)}%)</text>`;
   });
   return frame(W, H, options.title, theme, out);
+}
+
+function legend(names, x, y, fg) {
+  let out = "";
+  for (const [s, name] of names.entries()) {
+    out += `<rect x="${x}" y="${y}" width="10" height="10" fill="${PALETTE[s % PALETTE.length]}"/>`;
+    out += `<text x="${x + 15}" y="${y + 9}" font-size="11" fill="${fg}">${esc(name)}</text>`;
+    x += 15 + [...String(name)].reduce((w, ch) => w + (ch.codePointAt(0) > 255 ? 11 : 7), 0) + 16;
+  }
+  return out;
 }
 
 function frame(W, H, title, theme, body) {
